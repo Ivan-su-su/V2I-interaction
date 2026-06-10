@@ -1,0 +1,137 @@
+runtime:
+  mode: "online"
+  device: "0"
+  output_dir: "/home/nebula/WuXi/Code/outputs/wuxi_online_image_anchor"
+  save_visualization: true
+  risk_result_path: "/home/nebula/WuXi/Code/result/result_image_anchor.json"
+
+source:
+  type: "online_device"
+  root: "/home/nebula/WuXi/Code"
+  height: 1080
+  width: 1920
+  enable_lidar: false
+  camera_warmup_timeout_sec: 15.0
+  camera_warmup_poll_interval_sec: 0.2
+  # 纯图像模式下不再连接 LiDAR；保留下面配置以便和原在线配置对齐。
+  lidar_session_mode: "ml_queue_nonblocking"
+  lidar_use_latest: true
+  lidar_allow_stale: true
+  camera:
+    frame_interval: 0.05
+    grab_skip: 1
+    use_gstreamer: false
+    use_jetson_decoder: false
+    gst_latency: 0
+  views:
+    - name: "view1"
+      camera_rtsp: "rtsp://admin:Wuhan.123@192.168.20.222"
+      calib_path: "/home/nebula/WuXi/Code/calib/view1/projector.json"
+      use_gstreamer: false
+      use_jetson_decoder: false
+      lidar:
+        protocol: "pcs_udp"
+        ip: "192.168.20.223"
+        udp_port: 8010
+    - name: "view2"
+      camera_rtsp: "rtsp://admin:Wuhan.123@192.168.20.220"
+      calib_path: "/home/nebula/WuXi/Code/calib/view2/projector.json"
+      use_gstreamer: false
+      use_jetson_decoder: false
+      lidar:
+        protocol: "pcs_udp"
+        ip: "192.168.20.221"
+        udp_port: 8010
+
+detector:
+  type: yolo26
+  checkpoint: /home/nebula/WuXi/Code/ckpts/yolo26l_bs2_640.engine
+  conf_threshold: 0.25
+  iou_threshold: 0.45
+  imgsz: 640
+  agnostic_nms: false
+  coco_person_names: ["person"]
+  coco_vehicle_names: ["car", "truck", "bus"]
+
+calibration:
+  profile: "wuxi"
+  calib_root: "/home/nebula/WuXi/Code/calib"
+  reference_view: "view1"
+  apply_flat: true
+
+image_anchor:
+  # flat[0]=Fx 为高度轴，地面取 Fx=0（与 build_bev_v6 一致）
+  ground_fx: 0.0
+  clip_to_image: true
+  parallel_epsilon: 1.0e-6
+
+lidar:
+  voxel_size_xyz: [0.3, 0.3, 0.3]
+  roi_xyz: [-5.0, 15.0, -20.0, 100.0, -3.0, 5.0]
+  static_background_path: /home/nebula/WuXi/Code/lidar_bg/bg_small_roi.npy
+
+foreground:
+  mode: "static_background_diff"
+  background_distance_threshold: 0.25
+
+fusion:
+  mode: "image_anchor"
+  id_map_fill_mode: "full_bbox"
+  overlap_policy: "high_confidence_overwrites"
+  aggregation: "mean"
+  min_voxel_count:
+    person: 3
+    car: 10
+    truck: 10
+    bus: 10
+    default: 1
+
+scene:
+  default_locations_by_view:
+    view1:
+      person: "roadside_left"
+      car: "roadside_left"
+      truck: "roadside_left"
+      bus: "roadside_left"
+      default: "unknown"
+    view2:
+      person: "roadside_left"
+      car: "roadside_left"
+      truck: "roadside_left"
+      bus: "roadside_left"
+      default: "unknown"
+  lane_directions:
+    lane_forward: [0.0, 1.0]
+    lane_reverse: [0.0, -1.0]
+  location_direction_mapping:
+    roadside_left: "lane_forward"
+    roadside_right: "lane_reverse"
+  zone_polygons:
+    roadside_left: [[-5.0, -20.0], [5.0, -20.0], [5.0, 100.0], [-5.0, 100.0]]
+    roadside_right: [[5.0, -20.0], [15.0, -20.0], [15.0, 100.0], [5.0, 100.0]]
+  zone_map_resolution: 0.3
+  zone_map_roi_xy: [-5.0, 15.0, -20.0, 100.0]
+
+frontier:
+  enabled: true
+  active_locations: ["roadside_left", "roadside_right"]
+  longitudinal_bin_size: 4.0
+  lateral_bin_size: 2
+
+warning:
+  enabled: true
+  default_rect:
+    w: 4.0
+  default_levels_m: [15.0, 40.0]
+
+risk:
+  enabled: true
+  level_events:
+    - level_m: 15.0
+      event_type: 911
+      event_status: 3
+      event_desc: ""
+    - level_m: 40.0
+      event_type: 912
+      event_status: 3
+      event_desc: "40"

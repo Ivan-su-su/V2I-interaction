@@ -1,0 +1,110 @@
+runtime:
+  mode: "offline"
+  device: "0"
+  output_dir: "/home/nebula/WuXi/Code/outputs/test_wuxi_offline"
+  save_visualization: True
+  max_frames: 20
+  risk_result_path: "/home/nebula/WuXi/Code/result/result.json"
+
+source:
+  type: "custom_folder"
+  root: "/home/nebula/WuXi/标定结果"
+  height: 1080
+  width: 1920
+  views:
+    - name: "view1"
+      image_dir: "view1/frames"
+      lidar_dir: "view1/pcd"
+      calib_path: "/home/nebula/WuXi/Code/calib/view1/projector.json"
+    - name: "view2"
+      image_dir: "view2/frames"
+      lidar_dir: "view2/pcd"
+      calib_path: "/home/nebula/WuXi/Code/calib/view2/projector.json"
+
+detector: #2d检测配置
+  type: yolo26
+  checkpoint: /home/nebula/WuXi/Code/ckpts/yolo26l_bs2_640.engine
+  conf_threshold: 0.15
+  iou_threshold: 0.30
+  imgsz: 640
+  agnostic_nms: false
+  coco_person_names: ["person"]
+  coco_vehicle_names: ["car", "truck", "bus"] #"motorcycle", "bicycle"
+ 
+
+calibration:
+  profile: "wuxi"
+  calib_root: "/home/nebula/WuXi/Code/calib"
+  reference_view: "view1"
+  # 标定结果/view*/pcd 已是 flat 后坐标，离线不要再乘 T_flat
+  apply_flat: false
+
+lidar:
+  voxel_size_xyz: [0.3, 0.3, 0.3]
+  roi_xyz: [-5.0, 15.0, -20.0, 100.0, -3.0, 5.0]
+  static_background_path: /home/nebula/WuXi/Code/lidar_bg/bg_small_roi.npy
+
+foreground:
+  mode: "static_background_diff"
+  background_distance_threshold: 0.25
+
+fusion:
+  id_map_fill_mode: "full_bbox"
+  overlap_policy: "high_confidence_overwrites"
+  aggregation: "mean"
+  min_voxel_count:
+    person: 3
+    car: 20
+    truck: 30
+    bus: 30
+    default: 1
+
+scene:
+  default_locations_by_view:
+    view1:
+      person: "roadside_left"
+      car: "roadside_left"
+      truck: "roadside_left"
+      bus: "roadside_left"
+      default: "unknown"
+    view2:
+      person: "roadside_left"
+      car: "roadside_left"
+      truck: "roadside_left"
+      bus: "roadside_left"
+      default: "unknown"
+  lane_directions:
+    lane_forward: [0.0, 1.0]
+    lane_reverse: [0.0, -1.0]
+  location_direction_mapping:
+    roadside_left: "lane_forward"
+    roadside_right: "lane_reverse"
+  zone_polygons:
+    roadside_left: [[-5.0, -20.0], [5.0, -20.0], [5.0, 100.0], [-5.0, 100.0]]
+    roadside_right: [[5.0, -20.0], [15.0, -20.0], [15.0, 100.0], [5.0, 100.0]]
+  zone_map_resolution: 0.3
+  zone_map_roi_xy: [-5.0, 15.0, -20.0, 100.0]
+
+frontier:
+  enabled: true
+  active_locations: ["roadside_left", "roadside_right"]
+  longitudinal_bin_size: 8.0
+  lateral_bin_size: 2
+
+warning:
+  enabled: true
+  default_rect:
+    w: 4.0
+  default_levels_m: [15.0, 40.0]
+
+risk:
+  enabled: true
+  level_events:
+    - level_m: 15.0
+      event_type: 911
+      event_status: 3
+      event_desc: ""
+    - level_m: 40.0
+      event_type: 912
+      event_status: 3
+      event_desc: "40"

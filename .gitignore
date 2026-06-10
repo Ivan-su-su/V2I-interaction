@@ -1,0 +1,7 @@
+outputs/
+python-SDK/
+lidar sdk/
+wuxi_collected/
+ckpts/
+*.pyc
+.DS_Store

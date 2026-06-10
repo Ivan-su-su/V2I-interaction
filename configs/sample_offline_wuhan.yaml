@@ -1,0 +1,112 @@
+runtime: #运行时配置
+  mode: "offline"
+  device: "cuda"
+  output_dir: "/Users/zxy/Desktop/Code/outputs/wuhan_debug"
+  save_visualization: true
+  max_frames: 10
+
+source: #数据集/数据流配置
+  type: "custom_folder"
+  root: "/Users/zxy/Desktop/Code/wuhanPOC-sample"
+  height: 1080
+  width: 1920
+  views:
+    - name: "view1"
+      image_dir: "frame/view1"
+      lidar_dir: "pointcloud/view1"
+      calib_path: "view1_calib.json"
+    - name: "view2"
+      image_dir: "frame/view2"
+      lidar_dir: "pointcloud/view2"
+      calib_path: "view2_calib.json"
+
+
+detector: #2d检测配置
+  type: "yolov8"
+  checkpoint: "/Users/zxy/Desktop/Code/yolov8m-seg.pt"
+  conf_threshold: 0.5
+  iou_threshold: 0.45
+  coco_person_names: ["person"]
+  coco_vehicle_names: ["car", "truck", "bus", "motorcycle", "bicycle"]
+
+calibration: #相机与lidar坐标系转换配置
+  transform_direction: "camera_to_lidar"
+
+lidar: #lidar体素化 
+  voxel_size_xyz: [0.2, 0.2, 0.2]
+  roi_xyz: [-50.0, 50.0, -10.0, 80.0, -3.0, 5.0]
+  # 唯一背景：离线 build_static_background 生成的 background_occupancy.npy（多 view 合并）
+  static_background_path: "/Users/zxy/Desktop/Code/outputs/offline/backgrounds/background_occupancy.npy"
+
+foreground:
+  # mode: 前景 LiDAR 体素的提取方式（与 fusion.id_map_fill_mode 无关）
+  #   static_background_diff（当前唯一实现）:
+  #     读取 lidar.static_background_path 的静态背景 occupancy，与当前帧体素中心比对；
+  #     落在背景格内或距背景足够近的体素视为背景并剔除，其余为前景。
+  #     需先用 background_builder 离线生成 background_occupancy.npy。
+  #   （规划/未实现）例如按帧差分、无背景纯 ROI 等——写入其他值会在启动时报错。
+  mode: "static_background_diff"
+  # background_distance_threshold: 与静态背景判定为「同一格」的距离阈值（米），仅 static_background_diff 使用
+  background_distance_threshold: 0.25
+
+background_builder: #背景lidar生成配置
+  output_dir: "/Users/zxy/Desktop/Code/outputs/offline/backgrounds"
+  output_filename: "background_occupancy.npy"
+  min_occurrence_count: 3
+  min_occurrence_ratio: 0.7
+
+fusion:
+  # id_map_fill_mode: 2D 检测框如何写入 id_map（投影视素用 id_map[v,u] 查 det_id）
+  #   full_bbox（当前默认且唯一实际行为）:
+  #     把整个 bbox 矩形区域填满为对应 det_id；重叠框按置信度从低到高写入，高置信覆盖低置信。
+  #   （配置项已预留，代码尚未分支）规划可选例如仅 bbox 底部条带、分割 mask 内填充等。
+  id_map_fill_mode: "full_bbox"
+  # overlap_policy: 多检测框重叠时的 id_map 归属策略（与 full_bbox 配合）
+  #   high_confidence_overwrites: 高置信度框覆盖低置信度（当前 IDMapBuilder 固定如此，改配置暂无效）
+  overlap_policy: "high_confidence_overwrites"
+  # aggregation: 同一 det_id 下多个前景体素聚合为 3D 点的方式；当前仅支持 mean（体素坐标均值）
+  aggregation: "mean"
+  min_voxel_count: #一个物体至少要有几个voxel才可以被计算出
+    person: 3
+    vehicle: 10
+    default: 1
+
+scene: #TODO 需要根据实际情况来进行感知范围设定
+  default_locations_by_view: #不同view里检测出来的class对应的是哪个区域 （应改成bev区域划分） 这是default的情况，就是还没bev分割前 或者点找不到对应区域
+    view1:
+      person: "roadside_right"
+      default: "unknown"
+    view2:
+      person: "roadside_right"
+      default: "unknown"
+  lane_directions: #不同区域的方向向量
+    lane_forward: [0.0, 1.0]
+    lane_reverse: [0.0, -1.0]
+  location_direction_mapping: #不同location对应的方向向量是哪个
+    roadside_right: "lane_reverse"
+  zone_polygons: #根据实际情况给出分割情况就好了 
+    roadside_right: [[0.0, 0.0], [50.0, 0.0], [50.0, 50.0], [0.0, 50.0]]
+  #   #and other zones
+  #   #name: [[x1, y1], [x2, y2], [x3, y3], [x4, y4]]
+  zone_map_resolution: 0.2
+  zone_map_roi_xy: [0.0, 100.0, 0.0, 100.0]
+
+frontier: #TODO 需要根据实际情况来进行感知范围设定 主要是输入哪些区域需要建立感知，以及提取阈值
+  enabled: true
+  active_locations: ["roadside_right"] #哪些区域需要建立感知
+  longitudinal_bin_size: 8.0 #纵向多少距离保留1个人
+  lateral_bin_size: 0.5 #横向多少距离保留1个人
+
+warning:
+  enabled: true
+  default_rect: #默认配置
+    w: 4.0
+  default_levels_m: [10.0, 20.0, 30.0]
+  location_rects: #TODO 需要根据实际情况来进行感知范围设定 主要是不同区域对应的预警范围以及预警区域宽度
+    roadside_right:
+      w: 4.0
+      levels_m: [10.0, 20.0, 30.0]
+
+risk:
+  enabled: true
+  vehicle_classes: ["car", "truck", "bus", "motorcycle", "bicycle"]

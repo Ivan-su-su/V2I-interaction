@@ -1,0 +1,109 @@
+runtime:
+  mode: "online"
+  device: "cuda"
+  output_dir: "/Users/zxy/Desktop/Code/outputs/wuhan_online"
+  save_visualization: true
+
+source:
+  type: "online_device"
+  root: "/Users/zxy/Desktop/Code/wuhanPOC-sample"
+  height: 1080
+  width: 1920
+  # LiDAR 读取模式: xyz_frame | packet_assemble | debug | legacy
+  lidar_session_mode: "ml_queue"
+  lidar_use_latest: false
+  lidar_allow_stale: false
+  camera:
+    frame_interval: 0.05
+    grab_skip: 1
+  views:
+    - name: "view1"
+      camera_rtsp: "rtsp://admin:Wuhan.123@192.168.20.220"
+      calib_path: "view1_calib.json"
+      use_jetson_decoder: False
+      use_gstreamer: False
+      lidar:
+        protocol: "pcs_udp"
+        ip: "172.168.1.10"
+        udp_port: 8010
+    - name: "view2"
+      camera_rtsp: "rtsp://admin:Wuhan.123@192.168.20.221"
+      calib_path: "view2_calib.json"
+      use_jetson_decoder: False
+      use_gstreamer: False
+      lidar:
+        protocol: "pcs_udp"
+        ip: "172.168.1.11"
+        udp_port: 8010
+
+detector:
+  type: "yolov8"
+  checkpoint: "/Users/zxy/Desktop/Code/yolov8m-seg.pt"
+  conf_threshold: 0.5
+  iou_threshold: 0.45
+  coco_person_names: ["person"]
+  coco_vehicle_names: ["car", "truck", "bus", "motorcycle", "bicycle"]
+
+calibration:
+  profile: "wuxi"
+  calib_root: "/home/nebula/WuXi/Code/calib"
+  reference_view: "view1"
+  # 在线 LiDAR 为传感器系原始点，需要 flat
+  apply_flat: true
+  transform_direction: "camera_to_lidar"
+
+lidar:
+  voxel_size_xyz: [0.2, 0.2, 0.2]
+  roi_xyz: [-50.0, 50.0, -10.0, 80.0, -3.0, 5.0]
+  static_background_path: "/Users/zxy/Desktop/Code/outputs/offline/backgrounds/background_occupancy.npy"
+
+foreground:
+  mode: "static_background_diff"
+  background_distance_threshold: 0.25
+
+fusion:
+  id_map_fill_mode: "full_bbox"
+  overlap_policy: "high_confidence_overwrites"
+  aggregation: "mean"
+  min_voxel_count:
+    person: 3
+    vehicle: 10
+    default: 1
+
+scene:
+  default_locations_by_view:
+    view1:
+      person: "roadside_right"
+      default: "unknown"
+    view2:
+      person: "roadside_right"
+      default: "unknown"
+  lane_directions:
+    lane_forward: [0.0, 1.0]
+    lane_reverse: [0.0, -1.0]
+  location_direction_mapping:
+    roadside_right: "lane_reverse"
+  zone_polygons:
+    roadside_right: [[0.0, 0.0], [50.0, 0.0], [50.0, 50.0], [0.0, 50.0]]
+  zone_map_resolution: 0.2
+  zone_map_roi_xy: [0.0, 100.0, 0.0, 100.0]
+
+frontier:
+  enabled: true
+  active_locations: ["roadside_right"]
+  longitudinal_bin_size: 8.0
+  lateral_bin_size: 0.5
+
+warning:
+  enabled: true
+  default_rect:
+    w: 4.0
+  default_levels_m: [10.0, 20.0, 30.0]
+  location_rects:
+    roadside_right:
+      w: 4.0
+      levels_m: [10.0, 20.0, 30.0]
+
+risk:
+  enabled: true
+  vehicle_classes: ["car", "truck", "bus", "motorcycle", "bicycle"]

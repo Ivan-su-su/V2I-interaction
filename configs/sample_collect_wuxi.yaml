@@ -1,0 +1,36 @@
+collect:
+  output_root: "/home/nebula/WuXi/Code/wuxi_collected"
+  max_frames: 500
+  interval_sec: 0.1
+  warmup_frames: 10
+  image_dir_template: "frame/{view_name}"
+  lidar_dir_template: "pointcloud/{view_name}"
+
+source:
+  type: "online_device"
+  root: "/home/nebula/WuXi/Code"
+  height: 1080
+  width: 1920
+  lidar_session_mode: "ml_queue_nonblocking"
+  lidar_use_latest: true
+  lidar_allow_stale: true
+  camera:
+    frame_interval: 0.05
+    grab_skip: 1
+    use_gstreamer: false
+    use_jetson_decoder: false
+  views:
+    - name: "view1"
+      camera_rtsp: "rtsp://admin:Wuhan.123@192.168.20.222"
+      calib_path: "/home/nebula/WuXi/Code/calib/view1/projector.json"
+      lidar:
+        protocol: "pcs_udp"
+        ip: "192.168.20.223"
+        udp_port: 8010
+    - name: "view2"
+      camera_rtsp: "rtsp://admin:Wuhan.123@192.168.20.220"
+      calib_path: "/home/nebula/WuXi/Code/calib/view2/projector.json"
+      lidar:
+        protocol: "pcs_udp"
+        ip: "192.168.20.221"
+        udp_port: 8010
